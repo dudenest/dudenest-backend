@@ -1,7 +1,7 @@
 # Deployment — dudenest-backend
 
 **Status**: Production
-**Last Updated**: 2026-05-21 (s313 prevention guards added)
+**Last Updated**: 2026-08-16 (direct GHCR deployment)
 
 ---
 
@@ -12,9 +12,11 @@
 ```
 push to main / workflow_dispatch
   └─ GitHub-hosted runner: go test + docker buildx + GHCR push
-  └─ self-hosted runner (label: netol-swarm): envsubst + docker stack deploy + smoke test
+  └─ self-hosted runner (label: netol-swarm): envsubst + direct GHCR SHA-tag deploy + smoke test
      └─ Traefik routes api.dudenest.com → dudenest-backend_server
 ```
+
+The build publishes `ghcr.io/dudenest/dudenest-backend:sha-<short-sha>`, and the deploy step passes that same immutable SHA tag to the stack. Runtime deployment does not mirror through `registry.netol.io`.
 
 ## Required GitHub Secrets
 

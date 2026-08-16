@@ -6,7 +6,7 @@ version: "3.9"
 
 services:
   server:
-    image: ${IMAGE:-registry.netol.io/dudenest/dudenest-backend:latest}  # s323: internal mirror
+    image: ${IMAGE:-ghcr.io/dudenest/dudenest-backend:latest}  # deployment supplies the immutable sha tag from GHCR
     environment:
       - APP_ENV=production
       - PORT=8080
