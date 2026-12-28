@@ -80,7 +80,7 @@ A session is issued only for an identity confirmed by the provider. The shared d
 Connecting a Drive account: the app gets a 60 s ticket from `POST /api/v1/direct/connect-ticket` (Bearer JWT) and opens
 `GET /auth/{provider}/connect?ticket=…&return_url=…`, so the JWT stays out of URLs, proxy logs and browser history.
 The start page sets an HttpOnly cookie and the callback accepts the consent only in the same browser.
-`?token=<JWT>` still works for the older web build; remove it once that build is replaced.
+A session JWT in the URL is refused.
 
 JWT: HS256, 30-day expiry, payload: `{sub, email, name, avatar, provider, iat, exp}`.
 

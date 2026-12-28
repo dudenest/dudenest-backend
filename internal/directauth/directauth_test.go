@@ -139,7 +139,7 @@ func TestSafeReturn(t *testing.T) {
 // ─── StartConnect ────────────────────────────────────────────────────────────
 func TestStartConnectRedirect(t *testing.T) {
 	h := newTestHandler(t, newFakeStore())
-	r := httptest.NewRequest("GET", "/auth/google/connect?token="+googleJWT(t, "google:1")+"&return_url=https://dudenest.com/x", nil)
+	r := httptest.NewRequest("GET", "/auth/google/connect?ticket="+h.signTicket("google:1", time.Now())+"&return_url=https://dudenest.com/x", nil)
 	w := httptest.NewRecorder()
 	h.Start("google")(w, r)
 	if w.Code != http.StatusFound {
@@ -155,7 +155,7 @@ func TestStartConnectRedirect(t *testing.T) {
 
 func TestStartConnectUnknownProvider(t *testing.T) {
 	h := newTestHandler(t, newFakeStore())
-	r := httptest.NewRequest("GET", "/auth/mega/connect?token="+googleJWT(t, "google:1"), nil)
+	r := httptest.NewRequest("GET", "/auth/mega/connect?ticket="+h.signTicket("google:1", time.Now()), nil)
 	w := httptest.NewRecorder()
 	h.Start("mega")(w, r)
 	if w.Code != http.StatusNotFound {
