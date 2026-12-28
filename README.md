@@ -73,6 +73,11 @@ PKCE verifier for the JWT at `POST /auth/native/exchange`. The JWT itself never 
 `return_url` is accepted only for `https://dudenest.com`, `https://app.dudenest.com`, the `APP_URL` host,
 `com.dudenest.app://…` and loopback origins (local development); anything else gets 400.
 
+Connecting a Drive account: the app gets a 60 s ticket from `POST /api/v1/direct/connect-ticket` (Bearer JWT) and opens
+`GET /auth/{provider}/connect?ticket=…&return_url=…`, so the JWT stays out of URLs, proxy logs and browser history.
+The start page sets an HttpOnly cookie and the callback accepts the consent only in the same browser.
+`?token=<JWT>` still works for the older web build; remove it once that build is replaced.
+
 JWT: HS256, 30-day expiry, payload: `{sub, email, name, avatar, provider, iat, exp}`.
 
 ### Relays (hub-decoupled — s364)

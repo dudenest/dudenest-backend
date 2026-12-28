@@ -67,15 +67,18 @@ func (h *Handler) redirectURI(provider string) string { return h.RedirectBase + 
 
 // ─── State (podpisany, krótki): niesie user + provider + return_url przez redirect ──
 
+const stateTTL = 10 * time.Minute
+
 type stateData struct {
 	Sub      string `json:"s"`
 	Provider string `json:"p"`
 	Ret      string `json:"r"`
 	Exp      int64  `json:"x"`
+	Nonce    string `json:"n"` // SHA-256 ciasteczka connectCookie
 }
 
-func (h *Handler) signState(sub, provider, ret string) string {
-	raw, _ := json.Marshal(stateData{Sub: sub, Provider: provider, Ret: ret, Exp: time.Now().Add(10 * time.Minute).Unix()})
+func (h *Handler) signState(sub, provider, ret, nonce string) string {
+	raw, _ := json.Marshal(stateData{Sub: sub, Provider: provider, Ret: ret, Exp: time.Now().Add(stateTTL).Unix(), Nonce: nonceHash(nonce)})
 	payload := base64.RawURLEncoding.EncodeToString(raw)
 	return payload + "." + h.hmac(payload)
 }
@@ -128,9 +131,18 @@ func (h *Handler) startConnect(w http.ResponseWriter, r *http.Request, provider 
 		http.Error(w, "unknown provider", http.StatusNotFound)
 		return
 	}
-	claims, err := auth.ValidateJWT(r.URL.Query().Get("token"))
+	sub, ok := h.verifyTicket(r.URL.Query().Get("ticket"), time.Now())
+	if !ok { // starsza wersja web wysyła jeszcze JWT; usunąć po jej wymianie
+		claims, err := auth.ValidateJWT(r.URL.Query().Get("token"))
+		if err != nil {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		sub = claims.Sub
+	}
+	nonce, err := newNonce()
 	if err != nil {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		http.Error(w, "nonce error", http.StatusInternalServerError)
 		return
 	}
 	ret := h.safeReturn(r.URL.Query().Get("return_url"))
@@ -142,8 +154,10 @@ func (h *Handler) startConnect(w http.ResponseWriter, r *http.Request, provider 
 		"access_type":            {"offline"},
 		"prompt":                 {"consent"}, // wymusza refresh token + świadomy wybór konta (multi-konto)
 		"include_granted_scopes": {"true"},
-		"state":                  {h.signState(claims.Sub, provider, ret)},
+		"state":                  {h.signState(sub, provider, ret, nonce)},
 	}
+	setConnectCookie(w, nonce, int(stateTTL.Seconds()))
+	w.Header().Set("Referrer-Policy", "no-referrer")
 	http.Redirect(w, r, pc.authURL+"?"+params.Encode(), http.StatusFound)
 }
 
@@ -167,6 +181,11 @@ func (h *Handler) callbackConnect(w http.ResponseWriter, r *http.Request, provid
 		http.Error(w, "invalid state", http.StatusBadRequest)
 		return
 	}
+	if !sameBrowser(r, st) {
+		http.Error(w, "connect session mismatch, start again from the app", http.StatusBadRequest)
+		return
+	}
+	setConnectCookie(w, "", -1)
 	tok, err := h.exchangeCode(provider, pc, r.URL.Query().Get("code"))
 	if err != nil || tok.AccessToken == "" {
 		http.Error(w, "token exchange failed", http.StatusBadGateway)
