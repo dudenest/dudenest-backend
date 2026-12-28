@@ -61,9 +61,17 @@ GET /auth/github                   → redirect to GitHub OAuth
 GET /auth/apple                    → redirect to Apple OAuth
 GET /auth/callback/google          → exchange code → issue JWT → redirect to app
 GET /auth/callback/github          → exchange code → issue JWT → redirect to app
+POST /auth/native/exchange         → mobile app: {code, code_verifier} → {token, user}
 ```
 
-OAuth callback redirects to `$APP_URL?token=JWT&user=base64(JSON)`.
+Web: the callback redirects to `$APP_URL?token=JWT&user=base64(JSON)`.
+
+Mobile app (Android/iOS): the app starts with `GET /auth/{provider}?return_url=com.dudenest.app://auth&code_challenge=<S256>`.
+The callback redirects to `com.dudenest.app://auth?code=…` and the app trades that code (valid 60 s) plus its
+PKCE verifier for the JWT at `POST /auth/native/exchange`. The JWT itself never travels through the custom URL scheme.
+
+`return_url` is accepted only for `https://dudenest.com`, `https://app.dudenest.com`, the `APP_URL` host,
+`com.dudenest.app://…` and loopback origins (local development); anything else gets 400.
 
 JWT: HS256, 30-day expiry, payload: `{sub, email, name, avatar, provider, iat, exp}`.
 
