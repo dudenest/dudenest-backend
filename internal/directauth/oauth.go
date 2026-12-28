@@ -102,8 +102,10 @@ func (h *Handler) hmac(msg string) string {
 	return base64.RawURLEncoding.EncodeToString(m.Sum(nil))
 }
 
+// safeReturn: ta sama allowlista co przy logowaniu (dokładny host, nie prefiks; + aplikacja mobilna).
+// Redirect niesie tylko drive=connected, żadnego sekretu, więc aplikacja nie potrzebuje tu PKCE.
 func (h *Handler) safeReturn(ret string) string {
-	if ret != "" && (strings.HasPrefix(ret, h.AppURL) || strings.HasPrefix(ret, "https://app.dudenest.com")) {
+	if ret != "" && auth.AllowedReturn(ret, h.AppURL) {
 		return ret
 	}
 	return h.AppURL

@@ -16,6 +16,7 @@ func TestRegisterRoutes_AllEndpointsExist(t *testing.T) {
 		"/auth/apple",
 		"/auth/callback/google",
 		"/auth/callback/github",
+		"/auth/native/exchange",
 	}
 	for _, route := range routes {
 		req := httptest.NewRequest("GET", route, nil)
@@ -34,8 +35,8 @@ func TestEncodeDecodeState_Roundtrip(t *testing.T) {
 		{"apple", ""},
 	}
 	for _, c := range cases {
-		state := encodeState(c.provider, c.returnURL)
-		gotP, gotU := decodeState(state)
+		state := encodeState(c.provider, c.returnURL, "")
+		gotP, gotU, _ := decodeState(state)
 		if gotP != c.provider { t.Errorf("provider: got %q want %q", gotP, c.provider) }
 		returnURL := c.returnURL
 		if returnURL == "" { returnURL = appURL }
@@ -44,12 +45,12 @@ func TestEncodeDecodeState_Roundtrip(t *testing.T) {
 }
 
 func TestDecodeState_InvalidBase64(t *testing.T) {
-	_, url := decodeState("not-valid!!!")
+	_, url, _ := decodeState("not-valid!!!")
 	if url != appURL { t.Errorf("expected fallback to appURL, got %q", url) }
 }
 
 func TestDecodeState_InvalidJSON(t *testing.T) {
-	_, url := decodeState(b64("{not json}"))
+	_, url, _ := decodeState(b64("{not json}"))
 	if url != appURL { t.Errorf("expected fallback to appURL, got %q", url) }
 }
 
