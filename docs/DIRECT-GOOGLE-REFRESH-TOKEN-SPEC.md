@@ -61,9 +61,9 @@ Reużyj `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` (ten sam klient co login) i wz
     `response_type=code`, `scope=openid email https://www.googleapis.com/auth/drive.file`,
     `access_type=offline`, `prompt=consent` (wymusza refresh token), `include_granted_scopes=true`,
     `state=<signed>`.
-  - **Auth w redir.**: redirect nie niesie nagłówka `Authorization`. Klient przekazuje JWT w query
-    `?token=<jwt>&return_url=<app>`. Handler **waliduje JWT** (`auth.ValidateJWT`), bierze `claims.Sub`
-    i `claims.Email`, pakuje je do `state` (podpisane HMAC — jak `encodeState`, ale z podpisem, by user
+  - **Auth w redir.**: redirect nie niesie nagłówka `Authorization`. Klient przekazuje bilet w query
+    `?ticket=<bilet 60 s>&return_url=<app>` (bilet z `POST /api/v1/direct/connect-ticket`). Handler **sprawdza bilet**, bierze z niego `sub`
+    i pakuje go do `state` (podpisane HMAC — jak `encodeState`, ale z podpisem, by user
     nie podmienił Sub). Odrzuć nie-Google providera (GitHub/Apple nie mają konta Google do drive.file).
 - **`GET /auth/callback/google/drive`**:
   - Exchange kodu (`grant_type=authorization_code`, z `client_secret`) → `access_token` + **`refresh_token`**.
@@ -104,7 +104,7 @@ Plik `lib/core/oauth/google_drive_auth_web.dart` (+ stub) — nowa implementacja
 - **`hasValidDriveToken()`** → true jeśli cache ważny; inaczej lekki `HEAD`/GET tokenu (albo po prostu false
   i pozwól `getDriveAccessToken` spróbować — 404 = brama).
 - **Connect (brama)** — zamiast popupu GIS: pełnostronicowy **redirect** (jak login):
-  `setLocationHref('https://api.dudenest.com/auth/google/drive?token=<jwt>&return_url=<bieżący origin>')`.
+  `setLocationHref('https://api.dudenest.com/auth/google/drive?ticket=<bilet>&return_url=<bieżący origin>')`.
   Po powrocie (`?drive=connected`) apka startuje zalogowana, `getDriveAccessToken` dostaje token z backendu
   → `/photos` renderuje od razu, **bez klikania**.
 - **`clearDriveToken()`** → wyczyść cache pamięci (token nie żyje już w localStorage; refresh jest w backendzie,

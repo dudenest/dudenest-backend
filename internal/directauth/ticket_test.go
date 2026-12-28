@@ -102,6 +102,15 @@ func TestStartConnectBadTicket(t *testing.T) {
 	}
 }
 
+func TestConnect_RefusesSessionTokenInURL(t *testing.T) {
+	h := newTestHandler(t, newFakeStore())
+	w := httptest.NewRecorder()
+	h.Start("google")(w, httptest.NewRequest("GET", "/auth/google/drive?token="+googleJWT(t, "google:1"), nil))
+	if w.Code != http.StatusUnauthorized || len(w.Result().Cookies()) != 0 {
+		t.Errorf("got %d, cookies %v", w.Code, w.Result().Cookies())
+	}
+}
+
 func TestDemoSession_CannotChangeAccounts(t *testing.T) {
 	h := newTestHandler(t, newFakeStore())
 	tok, _ := auth.IssueJWT(auth.Claims{Sub: "google:1", Demo: true})
@@ -110,7 +119,6 @@ func TestDemoSession_CannotChangeAccounts(t *testing.T) {
 		fn             http.HandlerFunc
 	}{
 		"ticket":  {"POST", "/api/v1/direct/connect-ticket", h.ConnectTicket},
-		"connect": {"GET", "/auth/google/drive?token=" + tok, h.Start("google")},
 		"delete":  {"DELETE", "/api/v1/direct/accounts/x", h.DeleteAccount},
 	} {
 		req := httptest.NewRequest(c.method, c.target, nil)

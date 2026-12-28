@@ -132,17 +132,9 @@ func (h *Handler) startConnect(w http.ResponseWriter, r *http.Request, provider 
 		return
 	}
 	sub, ok := h.verifyTicket(r.URL.Query().Get("ticket"), time.Now())
-	if !ok { // starsza wersja web wysyła jeszcze JWT; usunąć po jej wymianie
-		claims, err := auth.ValidateJWT(r.URL.Query().Get("token"))
-		if err != nil {
-			http.Error(w, "unauthorized", http.StatusUnauthorized)
-			return
-		}
-		if claims.Demo {
-			demoForbidden(w)
-			return
-		}
-		sub = claims.Sub
+	if !ok { // tylko bilet: JWT w adresie trafiałby do logów i historii przeglądarki
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
 	}
 	nonceHash, err := auth.BindBrowser(w, connectCookie, stateTTL)
 	if err != nil {
