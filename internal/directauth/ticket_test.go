@@ -7,6 +7,8 @@ import (
 	"net/url"
 	"testing"
 	"time"
+
+	"github.com/dudenest/dudenest-backend/internal/auth"
 )
 
 func TestConnectTicket(t *testing.T) {
@@ -97,5 +99,26 @@ func TestStartConnectBadTicket(t *testing.T) {
 	h.Start("google")(w, httptest.NewRequest("GET", "/auth/google/connect?ticket=x.y", nil))
 	if w.Code != http.StatusUnauthorized {
 		t.Fatalf("got %d", w.Code)
+	}
+}
+
+func TestDemoSession_CannotChangeAccounts(t *testing.T) {
+	h := newTestHandler(t, newFakeStore())
+	tok, _ := auth.IssueJWT(auth.Claims{Sub: "google:1", Demo: true})
+	for name, c := range map[string]struct {
+		method, target string
+		fn             http.HandlerFunc
+	}{
+		"ticket":  {"POST", "/api/v1/direct/connect-ticket", h.ConnectTicket},
+		"connect": {"GET", "/auth/google/drive?token=" + tok, h.Start("google")},
+		"delete":  {"DELETE", "/api/v1/direct/accounts/x", h.DeleteAccount},
+	} {
+		req := httptest.NewRequest(c.method, c.target, nil)
+		req.Header.Set("Authorization", "Bearer "+tok)
+		rr := httptest.NewRecorder()
+		c.fn(rr, req)
+		if rr.Code != http.StatusForbidden {
+			t.Errorf("%s: got %d, want 403", name, rr.Code)
+		}
 	}
 }

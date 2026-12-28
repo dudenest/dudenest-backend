@@ -112,7 +112,7 @@ func TestNewCipherBadKey(t *testing.T) {
 
 func TestStateSignVerify(t *testing.T) {
 	h := newTestHandler(t, newFakeStore())
-	s := h.signState("google:1", "google", "https://dudenest.com", "n")
+	s := h.signState("google:1", "google", "https://dudenest.com", auth.HashNonce("n"))
 	d, ok := h.verifyState(s)
 	if !ok || d.Sub != "google:1" || d.Provider != "google" {
 		t.Fatalf("verify: ok=%v d=%+v", ok, d)
@@ -168,7 +168,7 @@ func TestCallbackStoresAccount(t *testing.T) {
 	mockGoogle(t, "refresh-xyz", "me@gmail.com", false)
 	store := newFakeStore()
 	h := newTestHandler(t, store)
-	state := h.signState("google:1", "google", "https://dudenest.com", "n")
+	state := h.signState("google:1", "google", "https://dudenest.com", auth.HashNonce("n"))
 	r := httptest.NewRequest("GET", "/auth/callback/google/drive?code=CODE&state="+state, nil)
 	r.AddCookie(&http.Cookie{Name: connectCookie, Value: "n"})
 	w := httptest.NewRecorder()

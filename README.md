@@ -73,6 +73,10 @@ PKCE verifier for the JWT at `POST /auth/native/exchange`. The JWT itself never 
 `return_url` is accepted only for `https://dudenest.com`, `https://app.dudenest.com`, the `APP_URL` host,
 `com.dudenest.app://…` and loopback origins (local development); anything else gets 400.
 
+Sign-in state is HMAC-signed, valid for 15 minutes and bound to the browser that started it (HttpOnly cookie `__Host-dn_login`).
+When sign-in fails, the callback returns to the app with `?error=session_expired|access_denied|exchange_failed|no_identity` and no token.
+A session is issued only for an identity confirmed by the provider. The shared demo session cannot connect or remove Drive accounts, nor send mail.
+
 Connecting a Drive account: the app gets a 60 s ticket from `POST /api/v1/direct/connect-ticket` (Bearer JWT) and opens
 `GET /auth/{provider}/connect?ticket=…&return_url=…`, so the JWT stays out of URLs, proxy logs and browser history.
 The start page sets an HttpOnly cookie and the callback accepts the consent only in the same browser.

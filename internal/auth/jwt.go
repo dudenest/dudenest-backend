@@ -54,6 +54,7 @@ func ValidateJWT(token string) (*Claims, error) {
 	var c Claims
 	if err := json.Unmarshal(raw, &c); err != nil { return nil, err }
 	if time.Now().Unix() > c.Exp { return nil, errors.New("token expired") }
+	if c.Sub == "" || strings.HasSuffix(c.Sub, ":") || c.Sub == "github:0" { return nil, errors.New("token without identity") } // issued by failed logins before 2026-12-28
 	return &c, nil
 }
 

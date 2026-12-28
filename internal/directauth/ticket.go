@@ -2,8 +2,6 @@ package directauth
 
 import (
 	"crypto/hmac"
-	"crypto/rand"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
@@ -53,29 +51,13 @@ func (h *Handler) ConnectTicket(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
+	if claims.Demo {
+		demoForbidden(w)
+		return
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, map[string]any{"ticket": h.signTicket(claims.Sub, time.Now()), "expires_in": int(connectTicketTTL.Seconds())})
 }
 
-func newNonce() (string, error) {
-	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
-		return "", err
-	}
-	return base64.RawURLEncoding.EncodeToString(b), nil
-}
-
-func nonceHash(n string) string {
-	sum := sha256.Sum256([]byte(n))
-	return base64.RawURLEncoding.EncodeToString(sum[:])
-}
-
-// SameSite=Lax: ciasteczko wraca przy przekierowaniu GET od providera, ale nie przy żądaniach z obcych stron.
-func setConnectCookie(w http.ResponseWriter, value string, maxAge int) {
-	http.SetCookie(w, &http.Cookie{Name: connectCookie, Value: value, Path: "/", MaxAge: maxAge, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
-}
-
-func sameBrowser(r *http.Request, st stateData) bool {
-	c, err := r.Cookie(connectCookie)
-	return err == nil && st.Nonce != "" && hmac.Equal([]byte(nonceHash(c.Value)), []byte(st.Nonce))
-}
+// Sesja demo jest wspólna dla wszystkich odwiedzających: podłączone konto zobaczyłby każdy, a usunąć mógłby ktokolwiek.
+func demoForbidden(w http.ResponseWriter) { http.Error(w, "not available in demo", http.StatusForbidden) }
