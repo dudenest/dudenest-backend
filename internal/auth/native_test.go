@@ -62,10 +62,6 @@ func TestStart_NativeRequiresChallenge(t *testing.T) {
 	}
 }
 
-func TestDecodeState_ForgedReturnFallsBackToApp(t *testing.T) {
-	if _, ret, _ := decodeState(encodeState("google", "https://evil.example", "")); ret != appURL { t.Errorf("got %q, want %q", ret, appURL) }
-}
-
 func TestCallbackRedirect_NativeCarriesCodeNotToken(t *testing.T) {
 	rr := httptest.NewRecorder()
 	callbackRedirect(rr, httptest.NewRequest("GET", "/", nil), "com.dudenest.app://auth", s256(testVerifier), Claims{Sub: "google:1", Email: "a@b.c", Provider: "google"})

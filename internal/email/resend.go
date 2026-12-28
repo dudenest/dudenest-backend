@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"html"
 	"net/http"
 	"os"
 	"strings"
@@ -71,12 +72,18 @@ func (c *Client) Send(to, subject, html, text string) (string, error) {
 
 // SendRelayMnemonic sends the BIP39 recovery mnemonic to the user's email.
 func (c *Client) SendRelayMnemonic(toEmail, userName, mnemonic string) (string, error) {
+	subject, htmlBody, text := relayMnemonicMail(userName, mnemonic)
+	return c.Send(toEmail, subject, htmlBody, text)
+}
+
+// relayMnemonicMail renders the message; request values are HTML-escaped.
+func relayMnemonicMail(userName, mnemonic string) (subject, htmlBody, text string) {
 	words := strings.Fields(mnemonic)
 	wordsHTML := ""
 	for i, w := range words {
-		wordsHTML += fmt.Sprintf(`<span style="display:inline-block;margin:4px 8px;padding:6px 12px;background:#1a2744;border:1px solid #3a5784;border-radius:6px;font-family:monospace;font-size:16px;color:#aaccff"><b>%d.</b> %s</span>`, i+1, w)
+		wordsHTML += fmt.Sprintf(`<span style="display:inline-block;margin:4px 8px;padding:6px 12px;background:#1a2744;border:1px solid #3a5784;border-radius:6px;font-family:monospace;font-size:16px;color:#aaccff"><b>%d.</b> %s</span>`, i+1, html.EscapeString(w))
 	}
-	html := fmt.Sprintf(`<!DOCTYPE html>
+	htmlBody = fmt.Sprintf(`<!DOCTYPE html>
 <html><head><meta charset="UTF-8"></head>
 <body style="background:#060c1a;color:#cce;font-family:sans-serif;padding:40px 20px;max-width:600px;margin:0 auto">
 <h1 style="color:#4488ff;font-size:24px">🔑 Your Dudenest Recovery Mnemonic</h1>
@@ -91,7 +98,7 @@ func (c *Client) SendRelayMnemonic(toEmail, userName, mnemonic string) (string, 
 <hr style="border-color:#1a3060;margin:32px 0">
 <p style="color:#4a6080;font-size:12px">To recover: <code style="color:#88aacc">relay recover --mnemonic "word1 word2 ..."</code></p>
 <p style="color:#4a6080;font-size:12px">Dudenest — Your files. Your cloud. · <a href="https://dudenest.com" style="color:#4488ff">dudenest.com</a></p>
-</body></html>`, userName, wordsHTML)
-	text := fmt.Sprintf("Your Dudenest Recovery Mnemonic\n\nHi %s,\n\nYour relay recovery mnemonic (WRITE THESE DOWN):\n\n%s\n\nWithout this mnemonic, your files cannot be recovered.\n\nTo recover: relay recover --mnemonic \"...\"\n\nDudenest — dudenest.com", userName, mnemonic)
-	return c.Send(toEmail, "🔑 Your Dudenest Recovery Mnemonic — Save This Now", html, text)
+</body></html>`, html.EscapeString(userName), wordsHTML)
+	text = fmt.Sprintf("Your Dudenest Recovery Mnemonic\n\nHi %s,\n\nYour relay recovery mnemonic (WRITE THESE DOWN):\n\n%s\n\nWithout this mnemonic, your files cannot be recovered.\n\nTo recover: relay recover --mnemonic \"...\"\n\nDudenest — dudenest.com", userName, mnemonic)
+	return "🔑 Your Dudenest Recovery Mnemonic — Save This Now", htmlBody, text
 }

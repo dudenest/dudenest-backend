@@ -207,8 +207,8 @@ func handleHealthDeep(w http.ResponseWriter, r *http.Request) {
 }
 
 // makeRelaySetupEmail returns handler that sends relay mnemonic email to authenticated user.
-// Body: {"email": "...", "name": "...", "mnemonic": "word1 word2 ..."}
-// If email/name absent in body, falls back to JWT claims.
+// Body: {"name": "...", "mnemonic": "word1 word2 ..."}; name falls back to JWT claims.
+// The recipient is always the signed-in user's own address; the shared demo session cannot send mail.
 func makeRelaySetupEmail(ec *email.Client) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -221,16 +221,25 @@ func makeRelaySetupEmail(ec *email.Client) http.HandlerFunc {
 			json.NewEncoder(w).Encode(map[string]string{"error": "email service unavailable (RESEND_API_KEY not set)"})
 			return
 		}
-		claims, _ := auth.ValidateJWT(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+		claims, err := auth.ValidateJWT(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+		if err != nil || claims.Demo {
+			w.WriteHeader(http.StatusForbidden)
+			json.NewEncoder(w).Encode(map[string]string{"error": "sign-in required"})
+			return
+		}
 		var body struct {
 			Email    string `json:"email"`
 			Name     string `json:"name"`
 			Mnemonic string `json:"mnemonic"`
 		}
 		json.NewDecoder(r.Body).Decode(&body) //nolint:errcheck
-		if body.Email == "" && claims != nil { body.Email = claims.Email }
-		if body.Name == "" && claims != nil { body.Name = claims.Name }
-		if body.Email == "" {
+		if body.Email != "" && !strings.EqualFold(body.Email, claims.Email) {
+			w.WriteHeader(http.StatusForbidden)
+			json.NewEncoder(w).Encode(map[string]string{"error": "email must be your own address"})
+			return
+		}
+		if body.Name == "" { body.Name = claims.Name }
+		if claims.Email == "" {
 			w.WriteHeader(http.StatusBadRequest)
 			json.NewEncoder(w).Encode(map[string]string{"error": "email required"})
 			return
@@ -240,7 +249,7 @@ func makeRelaySetupEmail(ec *email.Client) http.HandlerFunc {
 			json.NewEncoder(w).Encode(map[string]string{"error": "mnemonic required"})
 			return
 		}
-		id, err := ec.SendRelayMnemonic(body.Email, body.Name, body.Mnemonic)
+		id, err := ec.SendRelayMnemonic(claims.Email, body.Name, body.Mnemonic)
 		if err != nil {
 			w.WriteHeader(http.StatusInternalServerError)
 			json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})

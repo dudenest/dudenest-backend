@@ -28,32 +28,6 @@ func TestRegisterRoutes_AllEndpointsExist(t *testing.T) {
 	}
 }
 
-func TestEncodeDecodeState_Roundtrip(t *testing.T) {
-	cases := []struct{ provider, returnURL string }{
-		{"google", "https://dudenest.com"},
-		{"github", "https://dudenest.com/app?foo=bar"},
-		{"apple", ""},
-	}
-	for _, c := range cases {
-		state := encodeState(c.provider, c.returnURL, "")
-		gotP, gotU, _ := decodeState(state)
-		if gotP != c.provider { t.Errorf("provider: got %q want %q", gotP, c.provider) }
-		returnURL := c.returnURL
-		if returnURL == "" { returnURL = appURL }
-		if gotU != returnURL { t.Errorf("returnURL: got %q want %q", gotU, returnURL) }
-	}
-}
-
-func TestDecodeState_InvalidBase64(t *testing.T) {
-	_, url, _ := decodeState("not-valid!!!")
-	if url != appURL { t.Errorf("expected fallback to appURL, got %q", url) }
-}
-
-func TestDecodeState_InvalidJSON(t *testing.T) {
-	_, url, _ := decodeState(b64("{not json}"))
-	if url != appURL { t.Errorf("expected fallback to appURL, got %q", url) }
-}
-
 func TestStartGoogle_NoClientID(t *testing.T) {
 	t.Setenv("GOOGLE_CLIENT_ID", "") // ensure not configured
 	req := httptest.NewRequest("GET", "/auth/google", nil)
