@@ -118,6 +118,7 @@ func setupDirectAuth(mux *http.ServeMux, encKey, driveDSN string) error {
 	// Multi-konto / multi-provider (nowy Flutter MP1b).
 	mux.HandleFunc("/auth/{provider}/connect", h.StartConnect)
 	mux.HandleFunc("/auth/callback/{provider}/drive", h.CallbackConnect)
+	mux.HandleFunc("POST /api/v1/direct/connect-ticket", h.ConnectTicket) // 60 s ticket for the consent start URL (no JWT in URLs)
 	mux.HandleFunc("GET /api/v1/direct/accounts", h.ListAccounts)
 	mux.HandleFunc("GET /api/v1/direct/accounts/{id}/token", h.AccountToken)
 	mux.HandleFunc("DELETE /api/v1/direct/accounts/{id}", h.DeleteAccount)
