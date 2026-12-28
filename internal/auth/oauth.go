@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"time"
 )
 
 // Env vars required:
@@ -32,34 +33,44 @@ func RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/auth/apple", startApple)
 	mux.HandleFunc("/auth/callback/google", callbackGoogle)
 	mux.HandleFunc("/auth/callback/github", callbackGitHub)
+	mux.HandleFunc("/auth/native/exchange", handleNativeExchange) // mobile app: one-time code + PKCE verifier → JWT
 	mux.HandleFunc("/auth/demo", handleDemo) // env-gated, rate-limited shared demo session
 }
 
-// ─── State helpers (base64 encodes return_url + provider) ──────────────────
+// ─── State helpers (base64 encodes return_url + provider + PKCE challenge) ──
 
-func encodeState(provider, returnURL string) string {
-	data, _ := json.Marshal(map[string]string{"p": provider, "r": returnURL})
+func encodeState(provider, returnURL, challenge string) string {
+	m := map[string]string{"p": provider, "r": returnURL}
+	if challenge != "" { m["c"] = challenge }
+	data, _ := json.Marshal(m)
 	return base64.RawURLEncoding.EncodeToString(data)
 }
 
-func decodeState(state string) (provider, returnURL string) {
+// decodeState re-checks return_url: state is not signed, so the value coming back from the provider
+// is as untrusted as the original query parameter.
+func decodeState(state string) (provider, returnURL, challenge string) {
 	raw, err := base64.RawURLEncoding.DecodeString(state)
-	if err != nil { return "", appURL }
+	if err != nil { return "", appURL, "" }
 	var m map[string]string
-	if err := json.Unmarshal(raw, &m); err != nil { return "", appURL }
+	if err := json.Unmarshal(raw, &m); err != nil { return "", appURL, "" }
 	r := m["r"]
-	if r == "" { r = appURL }
-	return m["p"], r
+	if r == "" || !AllowedReturn(r, appURL) { r = appURL }
+	return m["p"], r, m["c"]
 }
 
-func callbackRedirect(w http.ResponseWriter, r *http.Request, returnURL string, c Claims) {
+func callbackRedirect(w http.ResponseWriter, r *http.Request, returnURL, challenge string, c Claims) {
+	if returnURL == "" { returnURL = appURL }
+	if IsNativeReturn(returnURL) {
+		if !challengeRe.MatchString(challenge) { http.Error(w, "code_challenge (S256) required", http.StatusBadRequest); return }
+		code, err := issueNativeCode(c, challenge, time.Now())
+		if err != nil { http.Error(w, "code error", http.StatusInternalServerError); return }
+		http.Redirect(w, r, returnURL+"?code="+url.QueryEscape(code), http.StatusFound)
+		return
+	}
 	token, err := IssueJWT(c)
 	if err != nil { http.Error(w, "jwt error", 500); return }
-	userJSON, _ := json.Marshal(map[string]string{
-		"id": c.Sub, "email": c.Email, "name": c.Name, "avatar_url": c.Avatar, "provider": c.Provider,
-	})
+	userJSON, _ := json.Marshal(userPayload(c))
 	userB64 := base64.RawURLEncoding.EncodeToString(userJSON)
-	if returnURL == "" { returnURL = appURL }
 	dest := fmt.Sprintf("%s?token=%s&user=%s", returnURL, url.QueryEscape(token), url.QueryEscape(userB64))
 	http.Redirect(w, r, dest, http.StatusFound)
 }
@@ -69,8 +80,9 @@ func callbackRedirect(w http.ResponseWriter, r *http.Request, returnURL string, 
 func startGoogle(w http.ResponseWriter, r *http.Request) {
 	clientID := os.Getenv("GOOGLE_CLIENT_ID")
 	if clientID == "" { http.Error(w, "Google OAuth not configured", 503); return }
-	returnURL := r.URL.Query().Get("return_url")
-	state := encodeState("google", returnURL)
+	returnURL, challenge, ok := startParams(w, r)
+	if !ok { return }
+	state := encodeState("google", returnURL, challenge)
 	redirectURI := appURL[:strings.Index(appURL, "//")+2] + "api.dudenest.com/auth/callback/google" // via api subdomain
 	params := url.Values{
 		"client_id":     {clientID},
@@ -88,7 +100,7 @@ func startGoogle(w http.ResponseWriter, r *http.Request) {
 func callbackGoogle(w http.ResponseWriter, r *http.Request) {
 	code := r.URL.Query().Get("code")
 	state := r.URL.Query().Get("state")
-	_, returnURL := decodeState(state)
+	_, returnURL, challenge := decodeState(state)
 	clientID := os.Getenv("GOOGLE_CLIENT_ID")
 	clientSecret := os.Getenv("GOOGLE_CLIENT_SECRET")
 	redirectURI := "https://api.dudenest.com/auth/callback/google"
@@ -117,7 +129,7 @@ func callbackGoogle(w http.ResponseWriter, r *http.Request) {
 	}
 	json.Unmarshal(infoBody, &u)
 	log.Printf("Google auth: %s (%s)", u.Email, u.ID)
-	callbackRedirect(w, r, returnURL, Claims{Sub: "google:" + u.ID, Email: u.Email, Name: u.Name, Avatar: u.Picture, Provider: "google"})
+	callbackRedirect(w, r, returnURL, challenge, Claims{Sub: "google:" + u.ID, Email: u.Email, Name: u.Name, Avatar: u.Picture, Provider: "google"})
 }
 
 // ─── GitHub ────────────────────────────────────────────────────────────────
@@ -125,8 +137,9 @@ func callbackGoogle(w http.ResponseWriter, r *http.Request) {
 func startGitHub(w http.ResponseWriter, r *http.Request) {
 	clientID := os.Getenv("GITHUB_CLIENT_ID")
 	if clientID == "" { http.Error(w, "GitHub OAuth not configured", 503); return }
-	returnURL := r.URL.Query().Get("return_url")
-	state := encodeState("github", returnURL)
+	returnURL, challenge, ok := startParams(w, r)
+	if !ok { return }
+	state := encodeState("github", returnURL, challenge)
 	params := url.Values{
 		"client_id": {clientID}, "scope": {"read:user user:email"}, "state": {state},
 	}
@@ -136,7 +149,7 @@ func startGitHub(w http.ResponseWriter, r *http.Request) {
 func callbackGitHub(w http.ResponseWriter, r *http.Request) {
 	code := r.URL.Query().Get("code")
 	state := r.URL.Query().Get("state")
-	_, returnURL := decodeState(state)
+	_, returnURL, challenge := decodeState(state)
 	clientID := os.Getenv("GITHUB_CLIENT_ID")
 	clientSecret := os.Getenv("GITHUB_CLIENT_SECRET")
 	// Exchange code
@@ -170,7 +183,7 @@ func callbackGitHub(w http.ResponseWriter, r *http.Request) {
 	email := u.Email
 	if email == "" { email = fmt.Sprintf("%d+%s@users.noreply.github.com", u.ID, u.Login) }
 	log.Printf("GitHub auth: %s (%d)", u.Login, u.ID)
-	callbackRedirect(w, r, returnURL, Claims{Sub: fmt.Sprintf("github:%d", u.ID), Email: email, Name: u.Name, Avatar: u.Avatar, Provider: "github"})
+	callbackRedirect(w, r, returnURL, challenge, Claims{Sub: fmt.Sprintf("github:%d", u.ID), Email: email, Name: u.Name, Avatar: u.Avatar, Provider: "github"})
 }
 
 // ─── Apple ────────────────────────────────────────────────────────────────
@@ -181,8 +194,9 @@ func callbackGitHub(w http.ResponseWriter, r *http.Request) {
 func startApple(w http.ResponseWriter, r *http.Request) {
 	clientID := os.Getenv("APPLE_CLIENT_ID") // Apple Service ID
 	if clientID == "" { http.Error(w, "Apple OAuth not configured", 503); return }
-	returnURL := r.URL.Query().Get("return_url")
-	state := encodeState("apple", returnURL)
+	returnURL, challenge, ok := startParams(w, r)
+	if !ok { return }
+	state := encodeState("apple", returnURL, challenge)
 	params := url.Values{
 		"client_id":     {clientID},
 		"redirect_uri":  {"https://api.dudenest.com/auth/callback/apple"},

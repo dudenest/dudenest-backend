@@ -21,7 +21,10 @@ type fakeStore struct {
 
 func newFakeStore() *fakeStore { return &fakeStore{accounts: map[string]Account{}} }
 
-func (f *fakeStore) Upsert(_ context.Context, a Account) error { f.accounts[a.AccountID] = a; return nil }
+func (f *fakeStore) Upsert(_ context.Context, a Account) error {
+	f.accounts[a.AccountID] = a
+	return nil
+}
 func (f *fakeStore) Get(_ context.Context, id string) (Account, error) {
 	a, ok := f.accounts[id]
 	if !ok {
@@ -116,6 +119,20 @@ func TestStateSignVerify(t *testing.T) {
 	}
 	if _, ok := h.verifyState(s + "x"); ok {
 		t.Fatal("tampered state must fail")
+	}
+}
+
+func TestSafeReturn(t *testing.T) {
+	h := newTestHandler(t, newFakeStore())
+	for ret, want := range map[string]string{
+		"https://dudenest.com/x":            "https://dudenest.com/x",
+		"com.dudenest.app://drive":          "com.dudenest.app://drive",
+		"https://dudenest.com.evil.example": h.AppURL,
+		"":                                  h.AppURL,
+	} {
+		if got := h.safeReturn(ret); got != want {
+			t.Errorf("safeReturn(%q) = %q, want %q", ret, got, want)
+		}
 	}
 }
 
