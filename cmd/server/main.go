@@ -250,21 +250,17 @@ func makeRelaySetupEmail(ec *email.Client) http.HandlerFunc {
 	}
 }
 
-// handleRelayInstallConfig returns relay installer configuration for authenticated user.
-// Flutter calls this to show the install command in the "Add Relay" screen.
-// Returns: jwt_secret, hub_url (s334; backup_url alias for old relays), install_cmd.
-// Security: JWT_SECRET exposure is intentional here — only authenticated users reach this
-// endpoint, and relay needs the same secret to validate Flutter JWTs.
+// handleRelayInstallConfig returns relay installer configuration for the authenticated user.
+// Returns: hub_url (s334; backup_url alias for old relays) and install_cmd. No credentials: a relay
+// receives those from the hub while an operator has onboarding enabled.
 func handleRelayInstallConfig(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet { w.WriteHeader(http.StatusMethodNotAllowed); return }
-	jwtSecret := os.Getenv("DUDENEST_JWT_SECRET")
 	hub := hubURL()
 	if hub == "" { hub = "https://hub.dudenest.com" } // s334: default → new URL
 	installCmd := "curl -sSL https://raw.githubusercontent.com/dudenest/dudenest-relay/main/scripts/install.sh | " +
-		"DUDENEST_JWT_SECRET=" + jwtSecret + " HUB_URL=" + hub + " BACKUP_URL=" + hub + " bash" // s334: both vars for backward-compat with old relay binaries (BACKUP_URL alias removed after 30-day grace)
+		"HUB_URL=" + hub + " BACKUP_URL=" + hub + " bash" // s334: both vars for backward-compat with old relay binaries (BACKUP_URL alias removed after 30-day grace)
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]string{ //nolint:errcheck
-		"jwt_secret":  jwtSecret,
 		"hub_url":     hub,
 		"backup_url":  hub, // s334: alias for backward-compat with old relay binaries; remove after grace period
 		"install_cmd": installCmd,
